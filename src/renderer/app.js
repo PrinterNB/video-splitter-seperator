@@ -9,6 +9,7 @@ const state = {
   peaks: null,         // WaveformPeaks
   decodeReqId: 0,
   nextSectionNum: 1,
+  scrubbing: false,    // true while the user is dragging the playhead (audio blip)
 };
 
 const $ = (id) => document.getElementById(id);
@@ -145,7 +146,10 @@ function bindVideo() {
   video.addEventListener('error', () => {
     if (state.file && state.file.width) $('preview-error').classList.remove('hidden');
   });
-  video.addEventListener('play', () => { state.playing = true; updatePlayBtn(); startPlayLoop(); });
+  video.addEventListener('play', () => {
+    if (state.scrubbing) return; // scrub audio blip, not real playback
+    state.playing = true; updatePlayBtn(); startPlayLoop();
+  });
   video.addEventListener('pause', () => { state.playing = false; updatePlayBtn(); });
   video.addEventListener('ended', () => { state.playing = false; updatePlayBtn(); });
 }
@@ -167,6 +171,7 @@ function startPlayLoop() {
   if (playLoopRaf) return;
   const tick = () => {
     if (!state.playing) { playLoopRaf = null; return; }
+    if (state.scrubbing) { playLoopRaf = requestAnimationFrame(tick); return; }
     state.playhead = video.currentTime;
     updateTimeDisplay();
     timeline.requestDraw();
@@ -191,6 +196,7 @@ function updateTimeDisplay() {
 
 function scrubTo(t, immediate) {
   if (!state.file) return;
+  state.scrubbing = true;
   clearTimeout(scrubPauseTimer);
   state.playhead = Math.min(Math.max(0, t), state.file.duration);
   updateTimeDisplay();
@@ -211,7 +217,10 @@ function scrubTo(t, immediate) {
 function endScrub() {
   clearTimeout(scrubPauseTimer);
   scrubPauseTimer = setTimeout(() => {
-    if (!state.playing) video.pause();
+    state.scrubbing = false;
+    video.pause();
+    state.playing = false;
+    updatePlayBtn();
   }, 250);
 }
 
