@@ -93,6 +93,14 @@ Run anyway**. Unsigned installers always do this.
   re-encode the audio stream so section boundaries are sample-accurate.
 - Files never leave your machine; all processing is local via bundled ffmpeg.
 
+## License
+
+The application's own source code is MIT-licensed. The app **bundles unmodified
+FFmpeg/ffprobe binaries**, which are GPL-licensed (the upstream builds enable
+`--enable-gpl`); they run as separate processes and are not linked into this
+code. Full attribution, the exact build configurations, the corresponding-source
+offer, and the complete GPL-2.0 text are in [LICENSE](LICENSE).
+
 ### Releasing (maintainers)
 
 Tags matching `v*` build both platforms in CI and attach the installers to a
