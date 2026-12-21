@@ -388,7 +388,13 @@ function renderSections() {
     opts.append(modeSel, fmtSel);
 
     card.append(top, times, opts);
-    card.addEventListener('click', () => selectSection(s.id));
+    card.addEventListener('click', (e) => {
+      // Clicks on the card's own controls must not bubble up and trigger a
+      // re-render — that would destroy the select/input mid-interaction
+      // (open dropdowns snap shut, text fields lose focus).
+      if (e.target.closest('input, select, button')) return;
+      selectSection(s.id);
+    });
     // double-click card: jump playhead to section start
     card.addEventListener('dblclick', () => setPlayhead(s.start));
     list.appendChild(card);
