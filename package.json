@@ -1,7 +1,7 @@
 {
   "name": "video-splitter",
   "productName": "Video Splitter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Load any video, cut it into named sections on a zoomable timeline, and export each section as audio-only or video+audio — frame-accurate.",
   "main": "src/main/main.js",
   "author": "parkerbrown",
@@ -23,6 +23,7 @@
   "build": {
     "appId": "com.parkerbrown.video-splitter",
     "productName": "Video Splitter",
+    "afterSign": "scripts/adhoc-sign.js",
     "files": [
       "src/**/*",
       "package.json"

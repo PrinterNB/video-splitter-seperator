@@ -48,10 +48,46 @@ npm run build:win   # NSIS .exe installer (run on Windows)
 Prebuilt installers for both platforms are attached to every
 [GitHub Release](../../releases) — download instead of building.
 
+## Downloading on macOS
+
+These builds are **ad-hoc signed but not notarized** (notarization requires a paid
+Apple Developer account), so Gatekeeper will intervene on first launch. That's
+expected — the app is safe, it just isn't verified by Apple:
+
+- If macOS says the app **"can't be opened because the developer cannot be
+  verified"**: open **System Settings → Privacy & Security**, scroll down, and
+  click **Open Anyway** next to the Video Splitter message. Then it launches
+  normally forever after.
+- Or, once in Terminal:
+
+  ```sh
+  xattr -cr /Applications/Video\ Splitter.app
+  ```
+
+  (adjust the path if you didn't move it to /Applications)
+
+If you see **"is damaged and can't be opened"** on a download, you have a build
+from v0.1.0 or earlier — those shipped with a broken signature. Grab **v0.1.1
+or later**.
+
+### Windows
+
+SmartScreen may show "Windows protected your PC" — click **More info →
+Run anyway**. Unsigned installers always do this.
+
 ## Notes
 
 - Cuts re-encode with H.264 (CRF 18) + AAC for frame accuracy; audio-only exports
   re-encode the audio stream so section boundaries are sample-accurate.
-- macOS builds are unsigned — on first launch right-click the app → **Open** if
-  Gatekeeper complains.
 - Files never leave your machine; all processing is local via bundled ffmpeg.
+
+### Releasing (maintainers)
+
+Tags matching `v*` build both platforms in CI and attach the installers to a
+GitHub Release. macOS signing is ad-hoc via `scripts/adhoc-sign.js` (no
+certificate needed). To make downloads frictionless for everyone, notarize
+instead: requires an Apple Developer Program account — add the
+`Developer ID Application` certificate to CI keychains and set the
+`APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID` secrets plus
+`mac.notarize: true`; electron-builder then notarizes and staples
+automatically.
