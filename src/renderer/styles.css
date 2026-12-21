@@ -44,19 +44,15 @@ input, select { font: inherit; }
   clip: rect(0 0 0 0); clip-path: inset(50%); overflow: hidden;
 }
 
-#drag-strip {
-  position: fixed; top: 0; left: 0; right: 0; height: 38px;
-  -webkit-app-region: drag; z-index: 50;
-}
-#drag-strip button, #drag-strip input, #drag-strip a { -webkit-app-region: no-drag; }
-
 /* ---------- Toolbar ---------- */
 #toolbar {
   display: flex; align-items: center; gap: 12px;
   height: 38px; padding: 0 14px 0 84px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-soft);
+  -webkit-app-region: drag;
 }
+#toolbar button, #toolbar input, #toolbar select, #toolbar .file-info { -webkit-app-region: no-drag; }
 .toolbar-group { display: flex; align-items: center; gap: 8px; }
 .toolbar-spacer { flex: 1; }
 

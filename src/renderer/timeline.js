@@ -271,7 +271,6 @@ class Timeline {
 
       if (y < this.RULER_H) {
         this._drag = { mode: 'scrub', moved: false };
-        this.hooks.onSelect(null);
         this.hooks.onScrub(t, true);
         return;
       }
@@ -290,7 +289,6 @@ class Timeline {
         return;
       }
       this._drag = { mode: 'scrub', moved: false };
-      this.hooks.onSelect(null);
       this.hooks.onScrub(t, true);
     });
 
