@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' file:; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
+  <title>Video Splitter</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="drag-strip"></div>
+
+  <header id="toolbar">
+    <div class="toolbar-group">
+      <button id="open-btn" class="btn btn-primary" title="Open a video or audio file (⌘O)">Open Video…</button>
+      <div id="file-info" class="file-info hidden">
+        <span id="file-name" class="file-name"></span>
+        <span id="file-meta" class="file-meta"></span>
+      </div>
+    </div>
+    <div class="toolbar-spacer"></div>
+    <div class="toolbar-group transport hidden" id="transport">
+      <button id="play-btn" class="btn btn-icon" title="Play/Pause (Space)">▶</button>
+      <span id="time-display" class="time-display">0:00.000</span>
+      <span class="time-sep">/</span>
+      <span id="duration-display" class="time-display dim">0:00.000</span>
+    </div>
+    <div class="toolbar-spacer"></div>
+    <div class="toolbar-group zoom-controls hidden" id="zoom-controls">
+      <button id="zoom-out-btn" class="btn btn-icon" title="Zoom out (−)">−</button>
+      <input type="range" id="zoom-slider" min="0" max="1000" value="0" title="Zoom" />
+      <button id="zoom-in-btn" class="btn btn-icon" title="Zoom in (+)">+</button>
+      <button id="zoom-fit-btn" class="btn btn-small" title="Fit whole video (0)">Fit</button>
+    </div>
+  </header>
+
+  <main id="main" class="hidden">
+    <section id="timeline-wrap">
+      <div id="select-bar" class="hidden">
+        <span class="select-hint" id="select-hint">Section “<b id="select-name"></b>” selected</span>
+        <button id="set-start-btn" class="btn btn-small" title="Set section start to playhead (I)">⇤ Set Start <kbd>I</kbd></button>
+        <button id="set-end-btn" class="btn btn-small" title="Set section end to playhead (O)">Set End ⇥ <kbd>O</kbd></button>
+      </div>
+      <div id="canvas-host">
+        <canvas id="timeline"></canvas>
+        <div id="time-tooltip" class="hidden"></div>
+      </div>
+      <div id="decode-status" class="hidden"><span class="spinner"></span><span id="decode-text">Decoding audio…</span></div>
+    </section>
+
+    <aside id="sidebar">
+      <div id="preview-wrap" class="hidden">
+        <video id="preview-video" playsinline></video>
+        <div id="preview-error" class="hidden">Preview unavailable — export still works</div>
+      </div>
+
+      <div class="sections-header">
+        <h2>Sections <span id="section-count" class="count-badge hidden"></span></h2>
+        <button id="add-section-btn" class="btn btn-primary btn-small">＋ Add Section</button>
+      </div>
+
+      <div id="sections-list">
+        <div id="sections-empty" class="sections-empty">
+          No sections yet.<br />Load a video, then press <b>＋ Add Section</b>.
+        </div>
+      </div>
+
+      <div id="export-bar">
+        <button id="export-btn" class="btn btn-export" disabled>Export</button>
+      </div>
+    </aside>
+  </main>
+
+  <div id="empty-state">
+    <div class="empty-card">
+      <div class="empty-icon">✂</div>
+      <h1>Video Splitter</h1>
+      <p>Open a video, mark sections on the timeline,<br />and export each one as audio or video+audio.</p>
+      <button id="empty-open-btn" class="btn btn-primary">Open Video…</button>
+    </div>
+  </div>
+
+  <div id="export-modal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="export-modal-title">Exporting…</h3>
+      <div id="export-overall">
+        <div class="progress-track"><div id="export-overall-bar" class="progress-bar"></div></div>
+        <div id="export-overall-text" class="progress-text"></div>
+      </div>
+      <div id="export-jobs"></div>
+      <div id="export-results" class="hidden"></div>
+      <div class="modal-actions">
+        <button id="export-cancel-btn" class="btn btn-danger">Cancel</button>
+        <button id="export-close-btn" class="btn btn-primary hidden">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="waveform.js"></script>
+  <script src="timeline.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
