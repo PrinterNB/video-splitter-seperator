@@ -1,7 +1,7 @@
 {
   "name": "video-splitter",
   "productName": "Video Splitter",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Load any video, cut it into named sections on a zoomable timeline, and export each section as audio-only or video+audio — frame-accurate.",
   "main": "src/main/main.js",
   "author": "parkerbrown",
@@ -31,6 +31,14 @@
     "asarUnpack": [
       "node_modules/ffmpeg-static/**",
       "node_modules/ffprobe-static/**"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "vsplit",
+        "name": "Video Splitter Project",
+        "description": "Video Splitter project file",
+        "role": "Editor"
+      }
     ],
     "mac": {
       "category": "public.app-category.video",

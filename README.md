@@ -14,8 +14,18 @@ Built with Electron + ffmpeg (bundled — no system install required).
 - **Audio scrubbing** — drag the playhead and hear the audio as you go
 - **Sections** — mark as many sections as you want; each gets a name, start/end, and its own export format
 - **Frame-accurate cuts** — sections are re-encoded, so cuts land exactly where you set them
-- **Export formats** — video: MP4 / MOV / WebM · audio: M4A / MP3 / WAV
+- **Export formats** — video: MP4 / MOV / WebM · audio: **FLAC / WAV / ALAC (lossless, full source bit depth)** / AAC (M4A) / MP3
+- **Project files** (`.vsplit`) — save your sections + source-video reference and reopen later;
+  double-click a project file to open it. Warns if the source video moved or changed.
 - **Batch export** with per-section progress, cancel, and "Show in Finder/Explorer"
+
+### Audio quality
+
+Audio-only sections default to **FLAC (lossless)** — the decoded source audio is
+encoded without any quality loss, at the source's sample rate, channel count, and
+bit depth (WAV export matches the source's sample format, including 24-bit and
+float). AAC/MP3 remain available when you need a smaller, compatible file, but
+they are lossy. Cuts are sample-accurate in every audio format.
 
 ## Keyboard shortcuts
 
@@ -28,6 +38,8 @@ Built with Electron + ffmpeg (bundled — no system install required).
 | `+` / `−` | Zoom in / out |
 | `0` | Fit whole video |
 | `⌘O` | Open video |
+| `⌘⇧O` | Open project (`.vsplit`) |
+| `⌘S` | Save project |
 
 ## Run from source
 

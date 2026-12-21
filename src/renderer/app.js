@@ -1,7 +1,7 @@
 /* global Timeline, WaveformPeaks, formatTimecode, parseTimecode */
 
 const state = {
-  file: null,          // { path, name, duration, width, height, hasAudio, fps }
+  file: null,          // { path, name, duration, width, height, hasAudio, fps, audioInfo }
   sections: [],        // { id, name, start, end, mode, format }
   selectedId: null,
   playhead: 0,
@@ -10,6 +10,8 @@ const state = {
   decodeReqId: 0,
   nextSectionNum: 1,
   scrubbing: false,    // true while the user is dragging the playhead (audio blip)
+  projectPath: null,   // path of the loaded/saved .vsplit project, if any
+  dirty: false,        // unsaved changes since last save/load
 };
 
 const $ = (id) => document.getElementById(id);
@@ -43,6 +45,9 @@ window.addEventListener('DOMContentLoaded', () => {
   bindKeyboard();
   bindVideo();
   bindAudioEvents();
+
+  // Double-clicked / opened-with .vsplit file (open-file / second-instance)
+  window.api.onProjectOpenRequest((p) => openProject(p));
 });
 
 // ---------------------------------------------------------------- open video
@@ -62,6 +67,10 @@ async function loadVideo(filePath) {
     return;
   }
 
+  // File fingerprint for project files (media-changed detection)
+  const stat = await window.api.fileStat(filePath);
+  if (stat) { info.size = stat.size; info.mtimeMs = stat.mtimeMs; }
+
   // reset
   stopPlayback();
   state.file = info;
@@ -70,6 +79,9 @@ async function loadVideo(filePath) {
   state.playhead = 0;
   state.peaks = null;
   state.nextSectionNum = 1;
+  state.projectPath = null;
+  state.dirty = true; // a freshly loaded video is an unsaved project
+  updateTitle();
   video.pause();
   video.removeAttribute('src');
   video.load();
@@ -239,6 +251,8 @@ function setPlayhead(t, { seek = true } = {}) {
 function bindToolbar() {
   $('open-btn').addEventListener('click', openVideo);
   $('empty-open-btn').addEventListener('click', openVideo);
+  $('open-project-btn').addEventListener('click', () => openProject());
+  $('save-project-btn').addEventListener('click', saveProject);
   $('play-btn').addEventListener('click', togglePlay);
   $('zoom-in-btn').addEventListener('click', () => timeline.zoomIn());
   $('zoom-out-btn').addEventListener('click', () => timeline.zoomOut());
@@ -256,7 +270,7 @@ function addSection() {
   const len = Math.min(10, dur);
   let start = Math.min(state.playhead, Math.max(0, dur - len));
   const section = {
-    id: 'sec-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    id: newSectionId(),
     name: `Section ${state.nextSectionNum++}`,
     start,
     end: start + len,
@@ -265,6 +279,7 @@ function addSection() {
   };
   state.sections.push(section);
   state.selectedId = section.id;
+  markDirty();
   renderSections();
   updateSelectBar();
   timeline.requestDraw();
@@ -280,10 +295,11 @@ function updateSection(id, patch, opts = {}) {
   if (patch.end !== undefined) s.end = Math.min(state.file.duration, patch.end);
   if (patch.mode) {
     s.mode = patch.mode;
-    s.format = s.mode === 'audio' ? 'm4a' : 'mp4';
+    s.format = s.mode === 'audio' ? 'flac' : 'mp4';
   }
   if (patch.format) s.format = patch.format;
   if (s.end <= s.start) s.end = Math.min(state.file.duration, s.start + 0.05);
+  markDirty();
   renderSections();
   timeline.requestDraw();
 }
@@ -291,6 +307,7 @@ function updateSection(id, patch, opts = {}) {
 function deleteSection(id) {
   state.sections = state.sections.filter((s) => s.id !== id);
   if (state.selectedId === id) state.selectedId = null;
+  markDirty();
   renderSections();
   updateSelectBar();
   timeline.requestDraw();
@@ -335,7 +352,7 @@ function renderSections() {
     nameInput.className = 'section-name-input';
     nameInput.value = s.name;
     nameInput.maxLength = 80;
-    nameInput.addEventListener('input', () => { s.name = nameInput.value; timeline.requestDraw(); });
+    nameInput.addEventListener('input', () => { s.name = nameInput.value; markDirty(); timeline.requestDraw(); });
     nameInput.addEventListener('pointerdown', (e) => e.stopPropagation());
     const del = document.createElement('button');
     del.className = 'section-delete';
@@ -374,7 +391,8 @@ function renderSections() {
     const fmtSel = document.createElement('select');
     fmtSel.className = 'section-select';
     const fmtOptions = s.mode === 'audio'
-      ? [['m4a', 'M4A'], ['mp3', 'MP3'], ['wav', 'WAV']]
+      ? [['flac', 'FLAC — lossless'], ['wav', 'WAV — lossless'], ['alac', 'ALAC (M4A) — lossless'],
+         ['m4a', 'AAC (M4A)'], ['mp3', 'MP3']]
       : [['mp4', 'MP4'], ['mov', 'MOV'], ['webm', 'WebM']];
     for (const [val, label] of fmtOptions) {
       const o = document.createElement('option');
@@ -458,7 +476,13 @@ function bindKeyboard() {
 
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') {
       e.preventDefault();
-      openVideo();
+      if (e.shiftKey) openProject();
+      else openVideo();
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      saveProject();
       return;
     }
     if (!state.file) return;
@@ -504,6 +528,130 @@ function bindKeyboard() {
   });
 }
 
+// ---------------------------------------------------------------- project files
+
+function updateTitle() {
+  const base = 'Video Splitter';
+  if (!state.projectPath) {
+    document.title = state.dirty && state.file ? `${base} — unsaved` : base;
+    return;
+  }
+  const name = state.projectPath.split(/[\\/]/).pop().replace(/\.vsplit$/i, '');
+  document.title = `${name}${state.dirty ? ' •' : ''} — ${base}`;
+}
+
+function markDirty() {
+  if (!state.dirty) { state.dirty = true; updateTitle(); }
+}
+
+async function saveProject() {
+  if (!state.file) {
+    alert('Load a video before saving a project.');
+    return;
+  }
+  let target = state.projectPath;
+  if (!target) {
+    const defaultName = state.file.name.replace(/\.[^.]+$/, '') || 'project';
+    target = await window.api.projectSaveDialog(defaultName);
+    if (!target) return;
+  }
+  let appVersion = '';
+  try { appVersion = await window.api.getAppVersion(); } catch (_) { /* non-fatal */ }
+  const data = {
+    format: 'video-splitter-project',
+    version: 1,
+    appVersion,
+    savedAt: new Date().toISOString(),
+    source: {
+      path: state.file.path,
+      name: state.file.name,
+      duration: state.file.duration,
+      size: state.file.size || null,
+      mtimeMs: state.file.mtimeMs || null,
+    },
+    sections: state.sections.map((s) => ({
+      name: s.name, start: s.start, end: s.end, mode: s.mode, format: s.format,
+    })),
+    playhead: state.playhead,
+  };
+  const res = await window.api.projectSave(target, data);
+  if (res.ok) {
+    state.projectPath = target;
+    state.dirty = false;
+    updateTitle();
+  } else {
+    alert('Could not save the project:\n' + res.error);
+  }
+}
+
+async function openProject(fromPath) {
+  let filePath = fromPath;
+  if (!filePath) {
+    filePath = await window.api.projectOpenDialog();
+    if (!filePath) return;
+  }
+
+  let proj;
+  try {
+    const res = await window.api.projectRead(filePath);
+    if (!res.ok) throw new Error(res.error);
+    proj = JSON.parse(res.content);
+  } catch (e) {
+    alert('Could not open this project file:\n' + (e.message || e));
+    return;
+  }
+  if (!proj || proj.format !== 'video-splitter-project') {
+    alert('That file is not a Video Splitter project.');
+    return;
+  }
+
+  // Resolve the source media (real editors go "media offline" when it's gone)
+  let srcPath = proj.source && proj.source.path;
+  let stat = srcPath ? await window.api.fileStat(srcPath) : null;
+  if (!stat) {
+    alert(`The source video for this project is not at its saved location:\n${srcPath || '(none)'}\n\nPlease locate the file.`);
+    const picked = await window.api.openVideo();
+    if (!picked) return;
+    srcPath = picked;
+    stat = await window.api.fileStat(srcPath);
+  } else if (proj.source && proj.source.size != null &&
+             (stat.size !== proj.source.size ||
+              Math.abs(stat.mtimeMs - (proj.source.mtimeMs || 0)) > 2000)) {
+    const keep = confirm(
+      'The source video has changed since this project was saved.\n' +
+      'Section times may no longer line up.\n\nContinue loading anyway?'
+    );
+    if (!keep) return;
+  }
+
+  await loadVideo(srcPath);
+  if (!state.file) return; // load failed
+
+  state.sections = (Array.isArray(proj.sections) ? proj.sections : []).map((s) => ({
+    id: newSectionId(),
+    name: typeof s.name === 'string' && s.name ? s.name : 'Section',
+    start: Math.max(0, Number(s.start) || 0),
+    end: Math.max(0.05, Number(s.end) || 0),
+    mode: s.mode === 'audio' ? 'audio' : 'video',
+    format: typeof s.format === 'string' ? s.format : (s.mode === 'audio' ? 'flac' : 'mp4'),
+  }));
+  state.nextSectionNum = state.sections.length + 1;
+  state.selectedId = null;
+  state.projectPath = filePath;
+  state.dirty = false;
+  if (typeof proj.playhead === 'number' && isFinite(proj.playhead)) {
+    setPlayhead(Math.min(proj.playhead, state.file.duration));
+  }
+  renderSections();
+  updateSelectBar();
+  updateTitle();
+  timeline.requestDraw();
+}
+
+function newSectionId() {
+  return 'sec-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+}
+
 // ---------------------------------------------------------------- export
 
 let exportUnsub = null;
@@ -518,6 +666,7 @@ async function startExportFlow() {
   const payload = {
     input: state.file.path,
     outDir,
+    audioInfo: state.file.audioInfo || null,
     sections: state.sections.map((s) => ({
       id: s.id, name: s.name || 'section', mode: s.mode, format: s.format,
       start: s.start, end: s.end,

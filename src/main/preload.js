@@ -22,6 +22,19 @@ contextBridge.exposeInMainWorld('api', {
   reveal: (filePath) => ipcRenderer.invoke('shell:reveal', filePath),
   openPath: (target) => ipcRenderer.invoke('shell:open-path', target),
 
+  // Project files
+  getAppVersion: () => ipcRenderer.invoke('app:version'),
+  projectSaveDialog: (defaultName) => ipcRenderer.invoke('project:save-dialog', defaultName),
+  projectSave: (filePath, data) => ipcRenderer.invoke('project:save', filePath, data),
+  projectOpenDialog: () => ipcRenderer.invoke('project:open-dialog'),
+  projectRead: (filePath) => ipcRenderer.invoke('project:read', filePath),
+  fileStat: (filePath) => ipcRenderer.invoke('file:stat', filePath),
+  onProjectOpenRequest: (cb) => {
+    const handler = (_e, filePath) => cb(filePath);
+    ipcRenderer.on('project:open-request', handler);
+    return () => ipcRenderer.removeListener('project:open-request', handler);
+  },
+
   onAudioEvent: (cb) => {
     const handler = (_e, data) => cb(data);
     ipcRenderer.on('audio:chunk', handler);

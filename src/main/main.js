@@ -1,7 +1,14 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
+const fsp = require('fs').promises;
 const { spawn, execFile } = require('child_process');
 const { runExports, cancelCurrentExport } = require('./exporter');
+
+// Single-instance so double-clicking a .vsplit on Windows routes to the
+// running app via 'second-instance' instead of opening a second window.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+}
 
 // Inside a packaged app the binaries live in app.asar.unpacked (see asarUnpack
 // in package.json), but the packages resolve paths from __dirname inside the
@@ -43,7 +50,39 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.webContents.on('did-finish-load', trySendProjectOpen);
 }
+
+// ---------- Project file open requests (double-click / open-with) ----------
+
+let pendingProjectFile = null;
+
+function trySendProjectOpen() {
+  if (pendingProjectFile && mainWindow && !mainWindow.webContents.isLoading()) {
+    mainWindow.webContents.send('project:open-request', pendingProjectFile);
+    pendingProjectFile = null;
+  }
+}
+
+app.on('open-file', (event, filePath) => {
+  event.preventDefault();
+  if (String(filePath).endsWith('.vsplit')) {
+    pendingProjectFile = filePath;
+    trySendProjectOpen();
+  }
+});
+
+app.on('second-instance', (_event, argv) => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+  const file = argv.find((a) => String(a).endsWith('.vsplit'));
+  if (file) {
+    pendingProjectFile = file;
+    trySendProjectOpen();
+  }
+});
 
 app.whenReady().then(() => {
   createWindow();
@@ -111,6 +150,15 @@ function probeFile(filePath) {
             height: video ? video.height : null,
             hasAudio: !!audio,
             fps,
+            // Source audio characteristics — used to pick a lossless export
+            // format that preserves the original bit depth/channels.
+            audioInfo: audio ? {
+              sampleRate: audio.sample_rate ? parseInt(audio.sample_rate, 10) : null,
+              channels: audio.channels || null,
+              sampleFmt: audio.sample_fmt || null,
+              bits: audio.bits_per_raw_sample ? parseInt(audio.bits_per_raw_sample, 10) : null,
+              codec: audio.codec_name || null,
+            } : null,
           });
         } catch (e) {
           reject(new Error('Could not parse media information.'));
@@ -218,4 +266,52 @@ ipcMain.handle('shell:reveal', async (_event, filePath) => {
 
 ipcMain.handle('shell:open-path', async (_event, target) => {
   await shell.openPath(target);
+});
+
+// ---------- Project files (.vsplit) ----------
+
+ipcMain.handle('app:version', () => app.getVersion());
+
+ipcMain.handle('project:save-dialog', async (_event, defaultName) => {
+  const res = await dialog.showSaveDialog(mainWindow, {
+    title: 'Save project',
+    defaultPath: `${defaultName || 'project'}.vsplit`,
+    filters: [{ name: 'Video Splitter Project', extensions: ['vsplit'] }],
+  });
+  return res.canceled ? null : res.filePath;
+});
+
+ipcMain.handle('project:save', async (_event, filePath, data) => {
+  try {
+    await fsp.writeFile(filePath, JSON.stringify(data, null, 2), 'utf8');
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle('project:open-dialog', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Open project',
+    properties: ['openFile'],
+    filters: [{ name: 'Video Splitter Project', extensions: ['vsplit'] }],
+  });
+  return res.canceled ? null : res.filePaths[0];
+});
+
+ipcMain.handle('project:read', async (_event, filePath) => {
+  try {
+    return { ok: true, content: await fsp.readFile(filePath, 'utf8') };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+ipcMain.handle('file:stat', async (_event, filePath) => {
+  try {
+    const s = await fsp.stat(filePath);
+    return { size: s.size, mtimeMs: s.mtimeMs };
+  } catch (_) {
+    return null;
+  }
 });

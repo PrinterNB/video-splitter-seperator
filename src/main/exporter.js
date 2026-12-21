@@ -33,6 +33,21 @@ function uniquePath(dir, base, ext) {
   return p;
 }
 
+// Map a source audio sample format to the highest-fidelity WAV PCM codec, so
+// lossless WAV exports keep the original bit depth / float-ness (no truncation).
+function wavPcmCodecFor(audioInfo) {
+  const fmt = (audioInfo && audioInfo.sampleFmt) || '';
+  switch (fmt) {
+    case 's16': case 's16p': return 'pcm_s16le';
+    case 's24': case 's24p': case 's24le': return 'pcm_s24le';
+    case 's32': case 's32le': return 'pcm_s32le';
+    case 'u8': case 'u8p': return 'pcm_u8';
+    case 'fltp': return 'pcm_f32le';
+    case 'dblp': return 'pcm_f64le';
+    default: return 'pcm_s24le'; // safe high-quality default
+  }
+}
+
 // ffmpeg's out_time= is HH:MM:SS.microseconds
 function parseOutTime(s) {
   const m = /^(\d+):(\d+):(\d+(?:\.\d+)?)$/.exec(s);
@@ -40,7 +55,7 @@ function parseOutTime(s) {
   return Number(m[1]) * 3600 + Number(m[2]) * 60 + parseFloat(m[3]);
 }
 
-function buildArgs(section, input, out) {
+function buildArgs(section, input, out, audioInfo) {
   const dur = Math.max(0.01, section.end - section.start);
   const args = [
     '-hide_banner',
@@ -54,22 +69,36 @@ function buildArgs(section, input, out) {
 
   if (section.mode === 'audio') {
     args.push('-vn');
-    if (section.format === 'mp3') {
-      args.push('-c:a', 'libmp3lame', '-q:a', '2');
-    } else if (section.format === 'wav') {
-      args.push('-c:a', 'pcm_s16le');
-    } else {
-      // m4a / default
-      args.push('-c:a', 'aac', '-b:a', '192k');
+    switch (section.format) {
+      case 'flac':
+        // Lossless; encoder preserves the source bit depth.
+        args.push('-c:a', 'flac', '-compression_level', '8');
+        break;
+      case 'wav':
+        // Lossless at the source's own sample format (bit depth / float).
+        args.push('-c:a', wavPcmCodecFor(audioInfo));
+        break;
+      case 'alac':
+        // Lossless Apple lossless in an .m4a container.
+        args.push('-c:a', 'alac');
+        break;
+      case 'mp3':
+        // Highest-quality VBR for compatibility when lossless isn't wanted.
+        args.push('-c:a', 'libmp3lame', '-q:a', '0');
+        break;
+      default:
+        // m4a / default — high-bitrate AAC.
+        args.push('-c:a', 'aac', '-b:a', '256k');
+        break;
     }
   } else {
     if (section.format === 'webm') {
-      args.push('-c:v', 'libvpx-vp9', '-crf', '30', '-b:v', '0', '-c:a', 'libopus', '-b:a', '160k');
+      args.push('-c:v', 'libvpx-vp9', '-crf', '30', '-b:v', '0', '-c:a', 'libopus', '-b:a', '256k');
     } else {
       // mp4 / mov — frame-accurate re-encode with libx264
       args.push(
         '-c:v', 'libx264', '-crf', '18', '-preset', 'medium', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-b:a', '192k'
+        '-c:a', 'aac', '-b:a', '256k'
       );
       if (section.format === 'mov') args.push('-f', 'mov');
     }
@@ -80,10 +109,10 @@ function buildArgs(section, input, out) {
   return args;
 }
 
-function runOne(section, input, out, emit) {
+function runOne(section, input, out, emit, audioInfo) {
   return new Promise((resolve) => {
     const dur = Math.max(0.01, section.end - section.start);
-    const args = buildArgs(section, input, out);
+    const args = buildArgs(section, input, out, audioInfo);
     let stderrTail = '';
     let settled = false;
 
@@ -137,7 +166,7 @@ function runOne(section, input, out, emit) {
  */
 async function runExports(payload, emit) {
   cancelled = false;
-  const { input, sections, outDir } = payload;
+  const { input, sections, outDir, audioInfo } = payload;
   fs.mkdirSync(outDir, { recursive: true });
   const results = [];
 
@@ -147,10 +176,12 @@ async function runExports(payload, emit) {
       results.push({ id: section.id, name: section.name, status: 'cancelled' });
       continue;
     }
-    const ext = '.' + section.format;
+    // ALAC lives in an .m4a container; ffmpeg can't infer a container from
+    // a bare .alac extension.
+    const ext = '.' + (section.format === 'alac' ? 'm4a' : section.format);
     const out = uniquePath(outDir, sanitizeName(section.name), ext);
     emit({ type: 'section-start', index: i, total: sections.length, name: section.name, out });
-    const res = await runOne(section, input, out, emit);
+    const res = await runOne(section, input, out, emit, audioInfo);
     results.push({ id: section.id, name: section.name, ...res });
     emit({ type: 'section-done', index: i, total: sections.length, name: section.name, status: res.status });
   }
