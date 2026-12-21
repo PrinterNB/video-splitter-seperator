@@ -1,9 +1,18 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
-const ffmpegPath = require('ffmpeg-static');
-const ffprobeStatic = require('ffprobe-static');
 const { runExports, cancelCurrentExport } = require('./exporter');
+
+// Inside a packaged app the binaries live in app.asar.unpacked (see asarUnpack
+// in package.json), but the packages resolve paths from __dirname inside the
+// asar. Rewriting the prefix points require() results at the real files.
+function unpacked(p) {
+  return String(p).includes('app.asar')
+    ? String(p).replace('app.asar', 'app.asar.unpacked')
+    : p;
+}
+const ffmpegPath = unpacked(require('ffmpeg-static'));
+const ffprobeStatic = { path: unpacked(require('ffprobe-static').path) };
 
 let mainWindow = null;
 let decodeProc = null;

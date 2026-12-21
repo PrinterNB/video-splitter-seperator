@@ -1,7 +1,11 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const ffmpegPath = require('ffmpeg-static');
+// See unpacked() in main.js — packaged apps keep binaries outside the asar.
+const rawFfmpeg = String(require('ffmpeg-static'));
+const ffmpegPath = rawFfmpeg.includes('app.asar')
+  ? rawFfmpeg.replace('app.asar', 'app.asar.unpacked')
+  : rawFfmpeg;
 
 let currentProc = null;
 let cancelled = false;
