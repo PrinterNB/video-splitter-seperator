@@ -12,8 +12,13 @@ jobs:
         include:
           - os: macos-latest
             args: --mac --x64 --arm64
+            files: |
+              dist/*.dmg
+              dist/*.zip
           - os: windows-latest
             args: --win
+            files: |
+              dist/*.exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -31,10 +36,7 @@ jobs:
       - name: Upload assets to release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist/*.dmg
-            dist/*.zip
-            dist/*.exe
+          files: ${{ matrix.files }}
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
